@@ -10,7 +10,9 @@ import 'package:wastash/constants/app_constants.dart';
 import 'package:wastash/cubits/language_cubit.dart';
 import 'package:wastash/cubits/theme_cubit.dart';
 import 'package:wastash/l10n/generated/app_localizations.dart';
+import 'package:wastash/cubits/status_cubit.dart';
 import 'package:wastash/pages/onboarding_page.dart';
+import 'package:wastash/widgets/status_access_sheet.dart';
 import 'package:wastash/themes/app_theme.dart';
 import 'package:wastash/utils/extensions.dart';
 
@@ -58,6 +60,12 @@ class SettingsPage extends StatelessWidget {
                     icon: AppAssets.directoryIcon,
                     title: context.l10n.statusFileLocation,
                     subtitle: context.l10n.statusFileLocationDescription,
+                    onTap: () async {
+                      final granted = await showStatusAccessSheet(context);
+                      if (granted && context.mounted) {
+                        context.read<StatusCubit>().loadStatuses();
+                      }
+                    },
                   ),
                   _buildPreferenceCard(
                     context,

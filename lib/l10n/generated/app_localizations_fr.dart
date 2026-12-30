@@ -156,7 +156,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get accessHowTo =>
-      'À l’écran suivant, assurez-vous de sélectionner le dossier \"Android/media/com.whatsapp/WhatsApp/Media/.Statuses\". Une fois sélectionné, appuyez sur le bouton \"Utiliser ce dossier\" en bas pour confirmer. Tout autre dossier ne fonctionnera pas.';
+      'À l’écran suivant, sélectionnez le dossier .Statuses de l’application choisie (WhatsApp ou WhatsApp Business), puis appuyez sur « Utiliser ce dossier » en bas pour confirmer. Tout autre dossier ne fonctionnera pas.';
 
   @override
   String get save => 'Enregistrer';

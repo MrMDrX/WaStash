@@ -18,16 +18,16 @@ import 'package:wastash/widgets/home_navigator.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp());
+  final prefs = await SharedPreferences.getInstance();
+  final firstLaunch =
+      !(prefs.getBool(AppConstants.completedOnboardingKey) ?? false);
+  runApp(MyApp(firstLaunch: firstLaunch));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final bool firstLaunch;
 
-  Future<bool> _checkFirstLaunch() async {
-    final prefs = await SharedPreferences.getInstance();
-    return !(prefs.getBool(AppConstants.completedOnboardingKey) ?? false);
-  }
+  const MyApp({super.key, this.firstLaunch = false});
 
   @override
   Widget build(BuildContext context) {
@@ -78,17 +78,9 @@ class MyApp extends StatelessWidget {
                 },
                 initialRoute: '/',
                 routes: {
-                  '/': (context) => FutureBuilder<bool>(
-                    future: _checkFirstLaunch(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      return snapshot.data == true
-                          ? const OnboardingPage()
-                          : const HomeNavigator();
-                    },
-                  ),
+                  '/': (context) => firstLaunch
+                      ? const OnboardingPage()
+                      : const HomeNavigator(),
                 },
               );
             },

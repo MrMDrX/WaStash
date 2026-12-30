@@ -14,7 +14,8 @@ class LanguageCubit extends Cubit<Locale> {
   Future<void> _init() async {
     final prefs = await SharedPreferences.getInstance();
     final languageCode = prefs.getString(_prefKey);
-    if (languageCode != null) {
+    if (languageCode != null &&
+        AppLocalizations.supportedLocales.contains(Locale(languageCode))) {
       emit(Locale(languageCode));
     }
   }

@@ -148,7 +148,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accessHowTo =>
-      '在下一个界面，请确保选择路径 \"Android/media/com.whatsapp/WhatsApp/Media/.Statuses\"。完成后点击底部的 \"使用此文件夹\" 按钮确认。选择其他文件夹将无法使用。';
+      '在下一个界面，选择你所选应用（WhatsApp 或 WhatsApp Business）的 .Statuses 文件夹，然后点击底部的“使用此文件夹”确认。选择其他文件夹将无法使用。';
 
   @override
   String get save => '保存';

@@ -13,7 +13,9 @@ class ThemeCubit extends Cubit<ThemeMode> {
   Future<void> _loadTheme() async {
     final prefs = await SharedPreferences.getInstance();
     final themeIndex = prefs.getInt(_key) ?? 0;
-    emit(ThemeMode.values[themeIndex]);
+    if (themeIndex >= 0 && themeIndex < ThemeMode.values.length) {
+      emit(ThemeMode.values[themeIndex]);
+    }
   }
 
   Future<void> setTheme(ThemeMode mode) async {

@@ -23,7 +23,7 @@ abstract class SavedStatusState {}
 class SavedStatusLoading extends SavedStatusState {}
 
 class SavedStatusLoaded extends SavedStatusState {
-  final List<String> files;
+  final List<StatusFile> files;
   SavedStatusLoaded(this.files);
 }
 

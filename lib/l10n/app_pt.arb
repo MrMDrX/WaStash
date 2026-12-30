@@ -46,7 +46,7 @@
   "yes": "Sim",
   "ok" : "OK",
   "important": "Importante",
-  "accessHowTo": "Na próxima tela, certifique-se de selecionar o local \"Android/media/com.whatsapp/WhatsApp/Media/.Statuses\". Depois, pressione o botão \"Usar esta pasta\" na parte inferior para confirmar. Selecionar qualquer outra pasta não funcionará.",
+  "accessHowTo": "Na próxima tela, selecione a pasta .Statuses do aplicativo escolhido (WhatsApp ou WhatsApp Business) e pressione «Usar esta pasta» na parte inferior para confirmar. Selecionar qualquer outra pasta não funcionará.",
   "save": "Salvar",
   "share": "Compartilhar",
   "cancel": "Cancelar",

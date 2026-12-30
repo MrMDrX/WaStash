@@ -24,7 +24,7 @@ abstract class StatusState {}
 class StatusLoading extends StatusState {}
 
 class StatusLoaded extends StatusState {
-  final List<String> files;
+  final List<StatusFile> files;
   StatusLoaded(this.files);
 }
 

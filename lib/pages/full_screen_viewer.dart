@@ -11,21 +11,22 @@ import 'package:video_player/video_player.dart';
 
 import 'package:wastash/constants/app_assets.dart';
 import 'package:wastash/constants/app_constants.dart';
+import 'package:wastash/repositories/status_repository.dart';
 import 'package:wastash/utils/extensions.dart';
 import 'package:wastash/utils/helpers.dart';
 import 'package:wastash/widgets/actions_button.dart';
 
 class FullScreenViewer extends StatefulWidget {
-  final String uri;
-  final bool isVideo;
+  final StatusFile file;
   final bool fromSavedStatus;
 
   const FullScreenViewer({
     super.key,
-    required this.uri,
-    required this.isVideo,
+    required this.file,
     this.fromSavedStatus = false,
   });
+
+  bool get isVideo => file.isVideo;
 
   @override
   State<FullScreenViewer> createState() => _FullScreenViewerState();
@@ -34,7 +35,6 @@ class FullScreenViewer extends StatefulWidget {
 class _FullScreenViewerState extends State<FullScreenViewer>
     with SingleTickerProviderStateMixin {
   VideoPlayerController? _controller;
-  final _channel = const MethodChannel('io.github.mrmdrx.wastash/status_files');
   Uint8List? _imageBytes;
   bool _isPlaying = false;
   late AnimationController _buttonAnimationController;
@@ -46,7 +46,7 @@ class _FullScreenViewerState extends State<FullScreenViewer>
   void initState() {
     super.initState();
     _setupAnimations();
-    if (!widget.isVideo) {
+    if (!widget.file.isVideo) {
       _loadImage();
     } else {
       _initializeVideoPlayer();
@@ -60,7 +60,7 @@ class _FullScreenViewerState extends State<FullScreenViewer>
       reverseDuration: const Duration(milliseconds: 300),
     );
 
-    if (!widget.isVideo) {
+    if (!widget.file.isVideo) {
       _buttonAnimationController.forward().then((_) {
         if (mounted) setState(() => _canDismiss = true);
       });
@@ -86,7 +86,8 @@ class _FullScreenViewerState extends State<FullScreenViewer>
   @override
   void dispose() {
     _buttonAnimationController.dispose();
-    if (widget.isVideo) {
+    if (widget.file.isVideo) {
+      _controller?.removeListener(_syncPlayingState);
       _controller?.pause();
       _controller?.dispose();
       _controller = null;
@@ -96,14 +97,8 @@ class _FullScreenViewerState extends State<FullScreenViewer>
 
   Future<void> _loadImage() async {
     try {
-      final bytes = await _channel.invokeMethod<Uint8List>('getFileBytes', {
-        'uri': widget.uri,
-      });
-      if (mounted) {
-        setState(() {
-          _imageBytes = bytes;
-        });
-      }
+      final bytes = await StatusRepository.getFileBytes(widget.file.uri);
+      if (mounted) setState(() => _imageBytes = bytes);
     } catch (e) {
       debugPrint('Error loading image: $e');
     }
@@ -111,17 +106,8 @@ class _FullScreenViewerState extends State<FullScreenViewer>
 
   Future<void> _saveToDownloads() async {
     try {
-      final fileName = widget.uri.split('/').last;
-      debugPrint(fileName);
-      final mimeType = widget.isVideo ? 'video/*' : 'image/*';
-
-      final success = await _channel.invokeMethod<bool>('saveFile', {
-        'uri': widget.uri,
-        'fileName': fileName,
-        'mimeType': mimeType,
-      });
-
-      if (success == true && mounted) {
+      await StatusRepository.saveFile(widget.file);
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -140,56 +126,38 @@ class _FullScreenViewerState extends State<FullScreenViewer>
   }
 
   Future<void> _deleteStatus() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final deletedMessage = context.l10n.fileDeleted;
+    final errorPrefix = context.l10n.errorDeleting;
     try {
-      final uri = Uri.parse(widget.uri);
-
-      if (uri.scheme != 'file') {
-        debugPrint('Invalid URI scheme: ${uri.scheme}');
-        return;
-      }
-
-      final file = File.fromUri(uri);
-      debugPrint(widget.uri);
-      if (await file.exists()) {
-        await file.delete();
-
-        if (!mounted) return;
-
-        Navigator.of(context).pop();
-
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.fileDeleted)));
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(context.l10n.fileNotFound)));
-        }
-      }
+      await StatusRepository.deleteFile(widget.file);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(content: Text(deletedMessage)));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${context.l10n.errorDeleting}: $e')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('$errorPrefix: $e')));
       }
     }
   }
 
   Future<void> _shareFile() async {
+    File? tempFile;
     try {
       final tempDir = await getTemporaryDirectory();
-      final fileName = Uri.decodeComponent(widget.uri).split('/').last;
-      debugPrint(fileName);
-      final tempFile = File('${tempDir.path}/$fileName');
-
-      final bytes = await _channel.invokeMethod<Uint8List>('getFileBytes', {
-        'uri': widget.uri,
-      });
-      await tempFile.writeAsBytes(bytes ?? Uint8List(0));
-
+      final safeName = widget.file.name.replaceAll(
+        RegExp(r'[^A-Za-z0-9._-]'),
+        '_',
+      );
+      tempFile = File(
+        '${tempDir.path}/${DateTime.now().millisecondsSinceEpoch}_$safeName',
+      );
+      final bytes = await StatusRepository.getFileBytes(widget.file.uri);
+      await tempFile.writeAsBytes(bytes, flush: true);
       await SharePlus.instance.share(
-        ShareParams(files: [XFile(tempFile.path)]),
+        ShareParams(
+          files: [XFile(tempFile.path, mimeType: widget.file.mimeType)],
+        ),
       );
     } catch (e) {
       if (mounted) {
@@ -197,11 +165,18 @@ class _FullScreenViewerState extends State<FullScreenViewer>
           SnackBar(content: Text('${context.l10n.errorSharing}: $e')),
         );
       }
+    } finally {
+      try {
+        if (tempFile != null && await tempFile.exists()) {
+          await tempFile.delete();
+        }
+      } catch (_) {}
     }
   }
 
   Future<void> _initializeVideoPlayer() async {
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.uri));
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.file.uri));
+    _controller?.addListener(_syncPlayingState);
     try {
       await _controller?.initialize();
       if (mounted) {
@@ -220,6 +195,13 @@ class _FullScreenViewerState extends State<FullScreenViewer>
           _canDismiss = true;
         });
       }
+    }
+  }
+
+  void _syncPlayingState() {
+    final playing = _controller?.value.isPlaying ?? false;
+    if (mounted && playing != _isPlaying) {
+      setState(() => _isPlaying = playing);
     }
   }
 
@@ -275,7 +257,7 @@ class _FullScreenViewerState extends State<FullScreenViewer>
                             ),
                             child: DragDismissable(
                               child: KeyedSubtree(
-                                key: ValueKey(widget.uri),
+                                key: ValueKey(widget.file.uri),
                                 child: ValueListenableBuilder<Spring>(
                                   valueListenable: springNotifier,
                                   builder: (context, spring, _) =>
@@ -294,7 +276,7 @@ class _FullScreenViewerState extends State<FullScreenViewer>
                                                     shuttleBuilder,
                                                     _,
                                                   ) => Heroine(
-                                                    tag: widget.uri,
+                                                    tag: widget.file.uri,
                                                     spring: spring,
                                                     adjustToRouteTransitionDuration:
                                                         adjustToRoute,
@@ -303,7 +285,7 @@ class _FullScreenViewerState extends State<FullScreenViewer>
                                                     child: ClipRRect(
                                                       borderRadius:
                                                           BorderRadius.zero,
-                                                      child: widget.isVideo
+                                                      child: widget.file.isVideo
                                                           ? _buildVideoPlayer()
                                                           : _buildImage(),
                                                     ),
@@ -467,14 +449,11 @@ class _FullScreenViewerState extends State<FullScreenViewer>
 
     return GestureDetector(
       onTap: () {
-        setState(() {
-          if (_isPlaying) {
-            _controller?.pause();
-          } else {
-            _controller?.play();
-          }
-          _isPlaying = !_isPlaying;
-        });
+        if (_isPlaying) {
+          _controller?.pause();
+        } else {
+          _controller?.play();
+        }
       },
       child: Stack(
         alignment: Alignment.center,

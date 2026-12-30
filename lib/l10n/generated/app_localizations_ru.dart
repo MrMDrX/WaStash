@@ -155,7 +155,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accessHowTo =>
-      'На следующем экране выберите путь \"Android/media/com.whatsapp/WhatsApp/Media/.Statuses\". Затем нажмите \"Использовать эту папку\" внизу. Выбор другой папки не сработает.';
+      'На следующем экране выберите папку .Statuses выбранного приложения (WhatsApp или WhatsApp Business), затем нажмите «Использовать эту папку» внизу. Выбор другой папки не сработает.';
 
   @override
   String get save => 'Сохранить';

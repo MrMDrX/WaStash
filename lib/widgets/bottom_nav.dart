@@ -40,7 +40,7 @@ class _BottomNavBarState extends State<BottomNavBar> {
     BottomNavItem(
       icon: AppAssets.savedLine,
       activeIcon: AppAssets.savedFill,
-      label: context.l10n.status,
+      label: context.l10n.savedStatus,
       selectedColor: null,
     ),
     BottomNavItem(

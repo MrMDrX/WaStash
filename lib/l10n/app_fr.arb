@@ -46,7 +46,7 @@
   "yes": "Oui",
   "ok" : "Ok",
   "important": "Important",
-  "accessHowTo": "À l’écran suivant, assurez-vous de sélectionner le dossier \"Android/media/com.whatsapp/WhatsApp/Media/.Statuses\". Une fois sélectionné, appuyez sur le bouton \"Utiliser ce dossier\" en bas pour confirmer. Tout autre dossier ne fonctionnera pas.",
+  "accessHowTo": "À l’écran suivant, sélectionnez le dossier .Statuses de l’application choisie (WhatsApp ou WhatsApp Business), puis appuyez sur « Utiliser ce dossier » en bas pour confirmer. Tout autre dossier ne fonctionnera pas.",
   "save": "Enregistrer",
   "share": "Partager",
   "cancel": "Annuler",

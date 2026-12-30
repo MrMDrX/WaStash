@@ -156,7 +156,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get accessHowTo =>
-      'En la siguiente pantalla, asegúrate de seleccionar la ubicación \"Android/media/com.whatsapp/WhatsApp/Media/.Statuses\". Una vez hecho, pulsa el botón \"Usar esta carpeta\" en la parte inferior para confirmar. Seleccionar otra carpeta no funcionará.';
+      'En la siguiente pantalla, selecciona la carpeta .Statuses de la aplicación elegida (WhatsApp o WhatsApp Business) y pulsa «Usar esta carpeta» en la parte inferior para confirmar. Seleccionar otra carpeta no funcionará.';
 
   @override
   String get save => 'Guardar';
