@@ -141,7 +141,22 @@ class _StatusPageState extends State<StatusPage>
     if (state is StatusLoading) {
       return _buildShimmerLoading(isDark);
     } else if (state is StatusError) {
-      return Center(child: Text('Error: ${state.message}'));
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Text(state.message, textAlign: TextAlign.center),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _requestAccess,
+              child: Text(context.l10n.selectStatusFolder),
+            ),
+          ],
+        ),
+      );
     } else if (state is StatusLoaded) {
       _images = state.files.where(StatusRepository.isImage).toList();
       _videos = state.files.where(StatusRepository.isVideo).toList();
@@ -264,7 +279,16 @@ class _StatusPageState extends State<StatusPage>
             label: context.l10n.ok,
             onTap: () async {
               Navigator.pop(context);
-              await StatusRepository.requestStatusAccess();
+              try {
+                await StatusRepository.requestStatusAccess();
+              } on PlatformException catch (e) {
+                if (e.code != 'ACCESS_DENIED' && mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(content: Text(e.message ?? e.code)),
+                  );
+                }
+                return;
+              }
               await Future.delayed(const Duration(milliseconds: 500));
               final uri = await StatusRepository.getStatusFolderUri();
 
