@@ -10,7 +10,11 @@ import 'package:wastash/constants/app_constants.dart';
 import 'package:wastash/cubits/language_cubit.dart';
 import 'package:wastash/cubits/theme_cubit.dart';
 import 'package:wastash/l10n/generated/app_localizations.dart';
+import 'package:flutter/services.dart';
+
+import 'package:wastash/cubits/status_cubit.dart';
 import 'package:wastash/pages/onboarding_page.dart';
+import 'package:wastash/repositories/status_repository.dart';
 import 'package:wastash/themes/app_theme.dart';
 import 'package:wastash/utils/extensions.dart';
 
@@ -58,6 +62,20 @@ class SettingsPage extends StatelessWidget {
                     icon: AppAssets.directoryIcon,
                     title: context.l10n.statusFileLocation,
                     subtitle: context.l10n.statusFileLocationDescription,
+                    onTap: () async {
+                      try {
+                        await StatusRepository.requestStatusAccess();
+                        if (context.mounted) {
+                          context.read<StatusCubit>().loadStatuses();
+                        }
+                      } on PlatformException catch (e) {
+                        if (e.code != 'ACCESS_DENIED' && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.message ?? e.code)),
+                          );
+                        }
+                      }
+                    },
                   ),
                   _buildPreferenceCard(
                     context,
