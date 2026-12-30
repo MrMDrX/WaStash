@@ -24,12 +24,12 @@ class MainActivity: FlutterActivity() {
 
     private fun getStatusFolderUri(): Uri? {
         return try {
-            val whatsappPath = "Android%2Fmedia%2Fcom.whatsapp%2FWhatsApp%2FMedia%2F.Statuses"
+            // Raw slashes in the document ID: DocumentsContract encodes
+            // them. Pre-encoding (%2F) double-encodes and the picker
+            // opens in the wrong place.
             val authority = "com.android.externalstorage.documents"
-            val treeUri = "content://$authority/tree/primary:$whatsappPath"
-            val docId = "primary:$whatsappPath"
-            
-            DocumentsContract.buildTreeDocumentUri(authority, docId)
+            val docId = "primary:Android/media/com.whatsapp/WhatsApp/Media/.Statuses"
+            DocumentsContract.buildDocumentUri(authority, docId)
         } catch (e: Exception) {
             null
         }
@@ -42,13 +42,6 @@ class MainActivity: FlutterActivity() {
             when (call.method) {
                 "requestStatusFolderAccess" -> {
                     pendingAccessResult = result
-                    // Clear any previously persisted URI permissions
-                    for (permission in contentResolver.persistedUriPermissions) {
-                        contentResolver.releasePersistableUriPermission(
-                            permission.uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        )
-                    }
                     
                     val statusUri = getStatusFolderUri()
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
@@ -95,11 +88,12 @@ class MainActivity: FlutterActivity() {
     private fun getFilesFromTreeUri(uriString: String, result: MethodChannel.Result) {
         try {
             val treeUri = Uri.parse(uriString)
-            contentResolver.takePersistableUriPermission(
-                treeUri, 
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or 
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
+            if (contentResolver.persistedUriPermissions.none {
+                    it.uri == treeUri && it.isReadPermission
+                }) {
+                result.error("ACCESS_DENIED", "Status folder access was revoked; select the folder again", null)
+                return
+            }
 
             val files = mutableListOf<String>()
             val docUri = DocumentsContract.buildDocumentUriUsingTree(
@@ -143,6 +137,22 @@ class MainActivity: FlutterActivity() {
         }
     }
 
+    private fun isWhatsAppStatusDocId(docId: String): Boolean {
+        val path = docId.substringAfter(':', docId).trim('/')
+        val accepted = setOf(
+            "Android/media/com.whatsapp/WhatsApp/Media/.Statuses",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses",
+            "WhatsApp/Media/.Statuses",
+            "WhatsApp Business/Media/.Statuses"
+        )
+        if (accepted.any { it.equals(path, ignoreCase = true) }) return true
+        val accountLayout = Regex(
+            """Android/media/com\.whatsapp(\.w4b)?/(WhatsApp|WhatsApp Business)/accounts/[^/]+/Media/\.Statuses""",
+            RegexOption.IGNORE_CASE
+        )
+        return accountLayout.matches(path)
+    }
+
     private fun isValidMediaFile(fileName: String): Boolean {
         if (fileName.equals(".nomedia", ignoreCase = true)) return false
         if (fileName.startsWith(".")) return false // Skip hidden files
@@ -158,16 +168,28 @@ class MainActivity: FlutterActivity() {
             if (resultCode == Activity.RESULT_OK) {
                 data?.data?.let { uri ->
                     try {
-                        // Take persistable permission
-                        contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        )
-                        
-                        // Verify if this is the WhatsApp status directory
+                        // Verify if this is a WhatsApp status directory
                         val docId = DocumentsContract.getTreeDocumentId(uri)
-                        if (docId.contains("Android/media/com.whatsapp/WhatsApp/Media/.Statuses", ignoreCase = true)) {
+                        if (isWhatsAppStatusDocId(docId)) {
+                            // Persist only the mode actually granted
+                            // (read is enough), then release older grants.
+                            val granted = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            if (granted == 0) {
+                                pendingAccessResult?.error("ACCESS_DENIED", "Read access was not granted", null)
+                                pendingAccessResult = null
+                                return
+                            }
+                            contentResolver.takePersistableUriPermission(uri, granted)
+                            for (permission in contentResolver.persistedUriPermissions) {
+                                if (permission.uri != uri) {
+                                    try {
+                                        contentResolver.releasePersistableUriPermission(
+                                            permission.uri, permission.modeFlags
+                                        )
+                                    } catch (_: SecurityException) {
+                                    }
+                                }
+                            }
                             pendingAccessResult?.success(uri.toString())
                         } else {
                             pendingAccessResult?.error(
