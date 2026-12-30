@@ -8,9 +8,10 @@ on:
     inputs:
       tag:
         description: "Version tag (eg. v1.2.3)"
-        required: false
-  release:
-    types: [created]
+        required: true
+
+permissions:
+  contents: write
 
 jobs:
   release:
@@ -22,6 +23,42 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Determine version
+        id: get_version
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            VERSION="${{ github.event.inputs.tag }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF##*/}"
+          else
+            echo "::error::No version tag provided"
+            exit 1
+          fi
+          VERSION="${VERSION#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Require release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret $name. Refusing to publish a debug-signed release (users could not update over it)."
+              missing=1
+            fi
+          done
+          [ "$missing" = "0" ]
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -30,63 +67,45 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Determine version
-        id: get_version
+      - name: Analyze and test
         run: |
-          if [ "${{ github.event.inputs.tag }}" != "" ]; then
-            VERSION="${{ github.event.inputs.tag }}"
-          elif [ "${{ github.event.release.tag_name }}" != "" ]; then
-            VERSION="${{ github.event.release.tag_name }}"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF##*/}"
-          else
-            VERSION="0.0.0-dev"
-          fi
-
-          VERSION="${VERSION#v}"
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          flutter analyze --no-fatal-infos
+          flutter test
 
       - name: Build APKs (split + universal)
         run: |
-          flutter build apk --split-per-abi --release
-          flutter build apk --release
+          flutter build apk --split-per-abi --release \
+            --build-name="$VERSION" --build-number="${{ github.run_number }}"
+          flutter build apk --release \
+            --build-name="$VERSION" --build-number="${{ github.run_number }}"
 
       - name: Rename APKs using version tag
         run: |
           mkdir release-apks
-          mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-apks/WaStash-arm64-v8a-v$VERSION.apk
-          mv build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk release-apks/WaStash-armeabi-v7a-v$VERSION.apk
-          mv build/app/outputs/flutter-apk/app-x86_64-release.apk release-apks/WaStash-x86_64-v$VERSION.apk
-          mv build/app/outputs/flutter-apk/app-release.apk release-apks/WaStash-universal-v$VERSION.apk
-
-      - name: Fetch all tags
-        run: git fetch --tags --force
+          mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-apks/WaStash-arm64-v8a-v$VERSION.apk"
+          mv build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-apks/WaStash-armeabi-v7a-v$VERSION.apk"
+          mv build/app/outputs/flutter-apk/app-x86_64-release.apk "release-apks/WaStash-x86_64-v$VERSION.apk"
+          mv build/app/outputs/flutter-apk/app-release.apk "release-apks/WaStash-universal-v$VERSION.apk"
 
       - name: Generate changelog from commits
         id: changelog
         run: |
-          PREV_TAG=$(git tag --sort=-creatordate --merged HEAD | grep '^v' | grep -v "^v${VERSION}" | head -n 1)
+          PREV_TAG=$(git tag --sort=-creatordate --merged HEAD | grep '^v' | grep -vx "v${VERSION}" | head -n 1 || true)
           if [ -n "$PREV_TAG" ]; then
-            echo "Using previous tag: $PREV_TAG"
-            CHANGELOG=$(git log --pretty=format:"- %s" $PREV_TAG..HEAD)
+            CHANGELOG=$(git log --pretty=format:"- %s" "$PREV_TAG..HEAD")
           else
             CHANGELOG="- Initial release"
           fi
-
-          # Escape multiline for GitHub output
-          CHANGELOG="${CHANGELOG//'%'/'%25'}"
-          CHANGELOG="${CHANGELOG//$'\n'/'%0A'}"
-          CHANGELOG="${CHANGELOG//$'\r'/'%0D'}"
-
-          echo "CHANGELOG=$CHANGELOG" >> $GITHUB_OUTPUT
+          {
+            echo "changelog<<CHANGELOG_EOF"
+            echo "$CHANGELOG"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release with APKs & changelog
         uses: softprops/action-gh-release@v2
         with:
-          name: v${{ steps.get_version.outputs.VERSION }}
-          tag_name: v${{ steps.get_version.outputs.VERSION }}
+          name: v${{ steps.get_version.outputs.version }}
+          tag_name: v${{ steps.get_version.outputs.version }}
           files: release-apks/*.apk
-          body: ${{ steps.changelog.outputs.CHANGELOG }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          body: ${{ steps.changelog.outputs.changelog }}
