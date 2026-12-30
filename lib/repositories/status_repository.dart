@@ -30,7 +30,7 @@ class StatusRepository {
       return files?.map((path) => path.toString()).toList() ?? [];
     } catch (e) {
       if (kDebugMode) print('Error getting status files: $e');
-      return [];
+      rethrow;
     }
   }
 
