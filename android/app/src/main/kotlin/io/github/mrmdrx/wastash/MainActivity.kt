@@ -184,7 +184,7 @@ class MainActivity: FlutterActivity() {
                                 if (permission.uri != uri) {
                                     try {
                                         contentResolver.releasePersistableUriPermission(
-                                            permission.uri, permission.modeFlags
+                                            permission.uri, (if (permission.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if (permission.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
                                         )
                                     } catch (_: SecurityException) {
                                     }
